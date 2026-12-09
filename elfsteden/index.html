@@ -61,12 +61,12 @@
   <div id="status"></div>
   <div id="resultaten"></div>
   <button class="klein" id="download" hidden>Meetbestand downloaden (JSON)</button>
-  <div id="versie">versie 1.1.1</div>
+  <div id="versie">versie 1.1.2</div>
 </div>
 
 <script type="module">
 import * as THREE from 'three';
-const VERSIE = '1.1.1';
+const VERSIE = '1.1.2';
 
 // ---------- Instellingen ----------
 const D = {
@@ -896,13 +896,14 @@ function tekenWijsVlak(m, naam, vul, tijd, staat) {
   if (sl === u.sleutel) return; u.sleutel = sl;
   const c = u.canvas.getContext('2d'), cx = 128, cy = 118, k = u.k;
   c.clearRect(0, 0, 256, 300);
-  c.fillStyle = staat === 'goed' ? 'rgba(46,139,87,0.85)' : staat === 'gekozen' ? 'rgba(67,191,253,0.85)' : 'rgba(24,18,38,0.6)';
+  c.fillStyle = staat === 'goed' ? 'rgba(46,139,87,0.85)' : staat === 'gekozen' ? 'rgba(67,191,253,0.85)' : staat === 'fout' ? 'rgba(110,70,90,0.7)' : 'rgba(24,18,38,0.6)';
   c.beginPath(); c.arc(cx, cy, 100, 0, Math.PI * 2); c.fill();
   c.lineCap = 'round';
   if (tijd > 0) { c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 8; c.beginPath(); c.arc(cx, cy, 112, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * tijd); c.stroke(); }   // resterende tijd
   if (vul > 0) { c.strokeStyle = '#F6F01D'; c.lineWidth = 18; c.beginPath(); c.arc(cx, cy, 86, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * vul); c.stroke(); }   // hoe lang je al wijst
-  c.fillStyle = '#ffffff'; c.beginPath();   // pijl naar buiten
-  c.moveTo(cx + k * 58, cy); c.lineTo(cx + k * 8, cy - 46); c.lineTo(cx + k * 8, cy - 20); c.lineTo(cx - k * 50, cy - 20); c.lineTo(cx - k * 50, cy + 20); c.lineTo(cx + k * 8, cy + 20); c.lineTo(cx + k * 8, cy + 46); c.closePath(); c.fill();
+  if (staat === 'fout') { c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 16; c.beginPath(); c.moveTo(cx - 34, cy - 34); c.lineTo(cx + 34, cy + 34); c.moveTo(cx + 34, cy - 34); c.lineTo(cx - 34, cy + 34); c.stroke(); }   // rustig kruisje: niet deze kant
+  else { c.fillStyle = '#ffffff'; c.beginPath();   // pijl naar buiten
+  c.moveTo(cx + k * 58, cy); c.lineTo(cx + k * 8, cy - 46); c.lineTo(cx + k * 8, cy - 20); c.lineTo(cx - k * 50, cy - 20); c.lineTo(cx - k * 50, cy + 20); c.lineTo(cx + k * 8, cy + 20); c.lineTo(cx + k * 8, cy + 46); c.closePath(); c.fill(); }
   c.fillStyle = '#ffffff'; pasLetter(c, naam, 240, 40); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(naam, cx, 266);
   u.tex.needsUpdate = true;
 }
@@ -2052,13 +2053,13 @@ function update(p, q, frame, ref, dt) {
               else zetWolk('Vasthouden…', '#43BFFD');
               const naam = k => (k === opdr.juist ? opdr.stad : opdr.anders);
               if (opdr.hold >= (hoe === 'stap' ? D.stapTijd : D.wijsTijd)) {
-                opdr.reactie = ot - opdr.nuT - D.wijsTijd; opdr.keuze = laatsteKeuze = kant; opdr.hoe = hoe;
+                opdr.reactie = ot - opdr.nuT - D.wijsTijd; opdr.gekozen = kant; opdr.keuze = laatsteKeuze = opdr.juist; opdr.hoe = hoe;   // ook na een verkeerde keuze nemen we de goede afslag
                 opdr.detail = { keuze: kant === opdr.juist ? 'goed' : 'fout', kant: kant < 0 ? 'links' : 'rechts', juisteKant: opdr.juist < 0 ? 'links' : 'rechts', gekozen: naam(kant), bedenktijd: opdr.kiesTijd, hoe };
                 if (kant === opdr.juist) gelukt();
-                else { mislukt(); zetWolk(`Oei, dit is ${opdr.anders}! We steken over naar ${opdr.stad}`, '#EB69BB'); }
+                else { mislukt(); zetWolk(`Dat is ${opdr.anders}. Geeft niks: wij gaan naar ${opdr.stad}!`, '#43BFFD'); }
               } else if (ot > NADER + 0.3) {
                 opdr.keuze = laatsteKeuze = opdr.juist; opdr.detail = { keuze: 'te laat', juisteKant: opdr.juist < 0 ? 'links' : 'rechts', bedenktijd: opdr.kiesTijd };
-                mislukt(); zetWolk(`Te laat! We gaan naar ${opdr.stad}`, '#EB69BB');
+                mislukt(); zetWolk(`Te laat! Wij gaan naar ${opdr.stad}`, '#43BFFD');
               }
             }
           } else if (opdr.id === 'wind') {
@@ -2103,10 +2104,15 @@ function update(p, q, frame, ref, dt) {
         if (opdr.klaar) {
           doelPose.juich = opdr.gelukt && ot - opdr.klaarT < 2 ? 1 : 0;
           if (opdr.id === 'wak' && opdr.gelukt && opdr.kant * lat > 0.12 && ot - opdr.klaarT > 1.5) zetWolk('Kom maar weer terug naar het midden');
-          if (opdr.id === 'splits' && ot - opdr.klaarT < 1.5) doelPose.reik = opdr.keuze;   // het maatje volgt jouw aanwijzing
-          if (opdr.id === 'splits') for (const m of wijsVlak) {   // gekozen vlak licht even op, het andere verdwijnt
-            m.visible = ot - opdr.klaarT < 0.9 && m.userData.k === opdr.keuze && opdr.hoe !== undefined;
-            if (m.visible) tekenWijsVlak(m, opdr.keuze === opdr.juist ? opdr.stad : opdr.anders, 1, 0, opdr.gelukt ? 'goed' : 'gekozen');
+          const fouteKeuze = opdr.id === 'splits' && opdr.hoe !== undefined && !opdr.gelukt;
+          if (opdr.id === 'splits' && ot - opdr.klaarT < (opdr.gelukt ? 1.5 : 2.8)) doelPose.reik = opdr.juist;   // maatje wijst de afslag die we nemen
+          if (opdr.id === 'splits') for (const m of wijsVlak) {   // goed: gekozen vlak licht op · fout: jouw vlak krijgt een kruisje, het goede vlak licht groen op
+            const k = m.userData.k;
+            if (fouteKeuze) { m.visible = ot - opdr.klaarT < 2.8; if (m.visible) tekenWijsVlak(m, k === opdr.juist ? opdr.stad : opdr.anders, k === opdr.juist ? 1 : 0, 0, k === opdr.juist ? 'goed' : 'fout'); }
+            else { m.visible = ot - opdr.klaarT < 0.9 && k === opdr.keuze && opdr.hoe !== undefined; if (m.visible) tekenWijsVlak(m, opdr.stad, 1, 0, 'goed'); }
+          }
+          if (opdr.id === 'splits' && object && object.userData.borden && ot - opdr.klaarT < 2.8) {   // wegwijzer: het goede bord knikt nog even
+            const b = object.userData.borden; b[opdr.juist].scale.setScalar(1.2 + 0.08 * Math.sin((ot - opdr.klaarT) * 7)); b[-opdr.juist].scale.setScalar(1);
           }
           if (opdr.id === 'bocht' && opdr.vObj) { opdr.vZ += v * dt; opdr.vObj.position.set(bochtX(-opdr.vZ), 0, opdr.vZ); }
           let klaarVoorVolgende = ot - opdr.klaarT > 3 && ot > NADER + 2;
@@ -2115,7 +2121,7 @@ function update(p, q, frame, ref, dt) {
           if (opdr.id === 'splits') {
             // na je keuze buigt de hele baan voorbij de punt mee de gekozen baan in; daarna volgt meteen een bocht
             routeHerinner = !opdr.gelukt && ROUTE.length && opdr.stad !== ROUTE[ROUTE.length - 1] ? `Onthoud: ${ROUTE.slice(ROUTE.indexOf(opdr.stad)).join(' – ')}` : null;
-            klaarVoorVolgende = ot > NADER + 0.2 && ot - opdr.klaarT > 1.2;
+            klaarVoorVolgende = ot > NADER + 0.2 && ot - opdr.klaarT > (fouteKeuze ? 2.6 : 1.2);
           }
           if (opdr.id === 'bocht') {   // de baan wordt weer recht
             bochtD0 = 0; bochtK = opdr.richting * D.bochtK * Math.max(0, 1 - (ot - opdr.klaarT) / 3);
