@@ -61,12 +61,12 @@
   <div id="status"></div>
   <div id="resultaten"></div>
   <button class="klein" id="download" hidden>Meetbestand downloaden (JSON)</button>
-  <div id="versie">versie 1.1.2</div>
+  <div id="versie">versie 1.1.3</div>
 </div>
 
 <script type="module">
 import * as THREE from 'three';
-const VERSIE = '1.1.2';
+const VERSIE = '1.1.3';
 
 // ---------- Instellingen ----------
 const D = {
@@ -1466,10 +1466,37 @@ const _vd = new THREE.Vector3();
 function handTotVaantje(vg, handInfo) {
   vg.updateMatrixWorld(true); vg.userData.doel.getWorldPosition(_vd);
   let d = 9;
-  for (const k of ['left', 'right', 'none']) { const h = handInfo[k]; if (!h) continue; for (const pt of [h.kaartPos, h.tip]) if (pt) d = Math.min(d, pt.distanceTo(_vd)); }
+  for (const k of ['left', 'right', 'none']) { const h = handInfo[k]; if (!h) continue; for (const pt of [h.kaartPos, h.tip]) if (pt && pt.distanceTo(_vd) < d) { d = pt.distanceTo(_vd); vg.userData.pakHand = k; } }
   return d;
 }
-function pakVaantje(vg) { vg.userData.vl.visible = false; toon(1320, 0.08); toon(1760, 0.12, 0.06, 0.12); }
+// het gepakte vaantje zit daarna nog een paar seconden in je hand (wappert mee) en verdwijnt dan
+const VAANTJE_VAST = 4, _op = new THREE.Vector3(0, 1, 0);
+let vaantjeVast = null;
+function pakVaantje(vg, handInfo) {
+  toon(1320, 0.08); toon(1760, 0.12, 0.06, 0.12);
+  const u = vg.userData, k = u.pakHand;
+  u.ring.visible = false;
+  if (!handInfo || !k || !handInfo[k] || !handInfo[k].pols) { u.vl.visible = false; return; }
+  laatVaantjeLos();
+  scene.attach(u.vl); u.vl.visible = true; u.vl.scale.setScalar(1);
+  vaantjeVast = { vl: u.vl, doek: u.doek, rotDoek: u.doek.rotation.y, kant: k, t: 0 };
+}
+function laatVaantjeLos() { if (vaantjeVast) { scene.remove(vaantjeVast.vl); vaantjeVast = null; } }
+function updateVaantjeVast(handInfo, dt) {
+  const V = vaantjeVast; if (!V) return;
+  V.t += dt;
+  const h = handInfo[V.kant];
+  V.vl.visible = !!(h && h.pols);
+  if (V.vl.visible) {   // stokje in je vuist, schuin omhoog in de richting van je hand
+    const greep = h.pols.clone().lerp(h.kaartPos, 0.6);
+    const dir = h.kaartPos.clone().sub(h.pols).normalize().multiplyScalar(0.5).add(_op).normalize();
+    V.vl.quaternion.setFromUnitVectors(_op, dir);
+    V.vl.position.copy(greep).addScaledVector(dir, -0.05);
+  }
+  V.doek.rotation.y = V.rotDoek + 0.35 * Math.sin(V.t * 8);
+  if (V.t > VAANTJE_VAST) V.vl.scale.setScalar(Math.max(0.01, 1 - (V.t - VAANTJE_VAST) / 0.5));
+  if (V.t > VAANTJE_VAST + 0.5) laatVaantjeLos();
+}
 // ---------- Plaatsnaamborden langs de baan (dorpen op de route, in de echte volgorde) ----------
 const dorpPaal = bouw([[G.cil6, '#cfd6dc', [-0.42, 0.62, 0], [0, 0, 0], [0.025, 1.24, 0.025]], [G.cil6, '#cfd6dc', [0.42, 0.62, 0], [0, 0, 0], [0.025, 1.24, 0.025]], [G.bolLaag, '#f4f8fc', [0, 0.03, 0], [0, 0, 0], [0.6, 0.07, 0.25]]]);
 let dorpRij = [], dorpBorden = [], dorpGehad = new Set();
@@ -2018,7 +2045,7 @@ function update(p, q, frame, ref, dt) {
                 if (!opdr.vObj) { opdr.vObj = maakVaantje(r, opdr.vAfst, base.y * 0.72); opdr.vZ = -14; opdr.vRes = null; wereld.add(opdr.vObj); }
                 opdr.vZ += Math.max(v, 3) * dt; opdr.vObj.position.set(bochtX(-opdr.vZ), 0, opdr.vZ);
                 if (opdr.vRes === null) {
-                  if (opdr.vZ > -3 && handTotVaantje(opdr.vObj, handInfo) < 0.16) { opdr.vRes = true; pakVaantje(opdr.vObj); }
+                  if (opdr.vZ > -3 && handTotVaantje(opdr.vObj, handInfo) < 0.16) { opdr.vRes = true; pakVaantje(opdr.vObj, handInfo); }
                   else if (opdr.vZ > 0.8) opdr.vRes = false;
                 }
               }
@@ -2075,7 +2102,7 @@ function update(p, q, frame, ref, dt) {
             object.userData.ring.scale.setScalar(1 + 0.15 * Math.sin(tijd * 8));
             if (zObj > -3 && !opdr.nu) { opdr.nu = true; opdr.nuT = ot; zetWolk('Nu pakken!', '#EB69BB'); toon(990, 0.1); }
             const det = () => ({ afstand: +opdr.afst.toFixed(3), hoogte: +opdr.hoogte.toFixed(3), dichtst: +opdr.dichtst.toFixed(3), hoofdOpzij: +(opdr.kant * lat).toFixed(3), niveau: opdr.niveau });
-            if (zObj > -3.5 && d < 0.16) { opdr.reactie = Math.max(0, ot - (opdr.nuT ?? ot)); opdr.detail = det(); pakVaantje(object); gelukt(); }
+            if (zObj > -3.5 && d < 0.16) { opdr.reactie = Math.max(0, ot - (opdr.nuT ?? ot)); opdr.detail = det(); pakVaantje(object, handInfo); gelukt(); }
             else if (zObj >= 0.8) { opdr.detail = det(); mislukt(); }
           } else if (opdr.id === 'haas') {
             // de haas schaatst met vaste snelheid; ga harder dan hij om hem in te halen
@@ -2248,6 +2275,7 @@ function update(p, q, frame, ref, dt) {
   pasBochtToe();
   if (actieveVork()) zetVork(actieveVork());
   if (object && object.userData.kraam) zetStempelaar(object, tijd);
+  updateVaantjeVast(handInfo, dt);
   updateLijf(p, q, { left: handInfo.left && handInfo.left.pols, right: handInfo.right && handInfo.right.pols }, lat, dt);
   // het Elfstedenkruisje zweeft voor je bij de finish
   const beloning = E.nr === 11 ? kruisje : kaart, toonBeloning = fase === 'einde' && faseT > 1.2;
@@ -2414,7 +2442,7 @@ startKnop.addEventListener('click', async () => {
     sessie.addEventListener('selectend', (e) => knijpVast.delete(e.inputSource));
     sessie.addEventListener('visibilitychange', () => { if (sessie.visibilityState !== 'visible') pauzeVraag = true; });
     sessie.addEventListener('end', () => {
-      vorigeT = null; knijpVast.clear(); wereld.visible = false; plaatsObject(null); zetWolk(null); kaart.visible = false; for (const k in handVis) handVis[k].g.visible = false;
+      vorigeT = null; knijpVast.clear(); laatVaantjeLos(); wereld.visible = false; plaatsObject(null); zetWolk(null); kaart.visible = false; for (const k in handVis) handVis[k].g.visible = false;
       lijf.visible = lijfSchaduw.visible = kruisje.visible = menu.visible = false;
       if (ijsGeluid) ijsGeluid.gain.value = 0;
       startKnop.textContent = 'Opnieuw starten'; downloadKnop.hidden = log.length === 0;
