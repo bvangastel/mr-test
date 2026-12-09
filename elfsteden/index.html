@@ -43,6 +43,7 @@
       <li>Bij etappe 1 begin je met een <b>warming-up</b>: je maatje legt de schaatsbeweging en het spel uit (bij latere etappes kun je die aanvinken). Daarna een korte <b>meting</b>: hoe ver je leunt en reikt. Daarna past het spel zich aan jou aan: gaat het twee keer goed, dan wordt het een stapje zwaarder (je ziet een klein ▲-signaal).</li>
       <li>Bij een <b>splitsing</b> wijs je met je arm de kant aan van de plaats die nu komt.</li>
       <li>Elke etappe duurt 3–4 minuten. Na de finish kies je in een zwevend menu: nog een keer of door naar de volgende etappe (tik met je vinger op de knop, of wijs en knijp). Ga je zitten, dan pauzeert de rit.</li>
+      <li><b>Pauze en menu</b>: houd de ronde knop ⏸ boven op je snelheidsmeter 1 seconde vast (aantikken, of aanwijzen en knijpen). Je kunt dan hervatten, de etappe opnieuw doen, een andere etappe kiezen of stoppen.</li>
     </ol>
   </div>
   <div class="vak">
@@ -60,12 +61,12 @@
   <div id="status"></div>
   <div id="resultaten"></div>
   <button class="klein" id="download" hidden>Meetbestand downloaden (JSON)</button>
-  <div id="versie">versie 1.0</div>
+  <div id="versie">versie 1.1</div>
 </div>
 
 <script type="module">
 import * as THREE from 'three';
-const VERSIE = '1.0';
+const VERSIE = '1.1';
 
 // ---------- Instellingen ----------
 const D = {
@@ -1552,11 +1553,11 @@ const menu = new THREE.Group(); menu.visible = false; scene.add(menu);
 function knopTekenen(k) {
   const u = k.userData, c = u.canvas.getContext('2d'), w = u.canvas.width, h = u.canvas.height;
   c.clearRect(0, 0, w, h);
-  c.fillStyle = u.uit ? '#4a4f57' : u.hover ? u.kleurAan : u.kleur; c.beginPath(); c.roundRect(6, 6, w - 12, h - 12, 34); c.fill();
+  c.fillStyle = u.uit && !u.deco ? '#4a4f57' : u.hover ? u.kleurAan : u.kleur; c.beginPath(); c.roundRect(6, 6, w - 12, h - 12, 34); c.fill();
   c.strokeStyle = u.hover ? '#F6F01D' : '#ffffff'; c.lineWidth = u.hover ? 14 : 8; c.stroke();
   c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.font = `bold ${u.sub ? 60 : 64}px system-ui, sans-serif`; c.fillText(u.tekst, w / 2, u.sub ? h * 0.38 : h / 2 + 2);
-  if (u.sub) { c.font = '40px system-ui, sans-serif'; c.fillText(u.sub, w / 2, h * 0.72); }
+  c.font = `bold ${u.font || (u.sub ? 60 : 64)}px system-ui, sans-serif`; c.fillText(u.tekst, w / 2, u.sub ? h * 0.38 : h / 2 + 2);
+  if (u.sub) { c.font = `${u.subFont || 40}px system-ui, sans-serif`; c.fillText(u.sub, w / 2, h * 0.72); }
   u.tex.needsUpdate = true;
 }
 function maakKnop(id, x, y, bw, bh, kleur, kleurAan) {
@@ -1570,8 +1571,23 @@ function maakKnop(id, x, y, bw, bh, kleur, kleurAan) {
 const knoppen = [
   maakKnop('opnieuw', -0.17, 0, 0.3, 0.13, '#215C9A', '#2f7bd0'),
   maakKnop('volgende', 0.17, 0, 0.3, 0.13, '#2e8b57', '#3cb371'),
-  maakKnop('stop', 0, -0.13, 0.2, 0.07, '#662A88', '#8a3cb5')
+  maakKnop('stop', 0, -0.13, 0.2, 0.07, '#662A88', '#8a3cb5'),
+  // pauzemenu
+  maakKnop('hervat', 0, 0.075, 0.42, 0.12, '#2e8b57', '#3cb371'),
+  maakKnop('herstart', -0.11, -0.065, 0.2, 0.12, '#215C9A', '#2f7bd0'),
+  maakKnop('kies', 0.11, -0.065, 0.2, 0.12, '#215C9A', '#2f7bd0'),
+  maakKnop('stoppen', 0, -0.18, 0.2, 0.07, '#662A88', '#8a3cb5'),
+  // andere etappe kiezen
+  maakKnop('min', -0.19, 0.075, 0.1, 0.12, '#215C9A', '#2f7bd0'),
+  maakKnop('label', 0, 0.075, 0.26, 0.12, '#24123a', '#24123a'),
+  maakKnop('plus', 0.19, 0.075, 0.1, 0.12, '#215C9A', '#2f7bd0'),
+  maakKnop('terug', -0.13, -0.065, 0.14, 0.12, '#4a4f57', '#6a707a'),
+  maakKnop('startE', 0.07, -0.065, 0.26, 0.12, '#2e8b57', '#3cb371')
 ];
+const knop = id => knoppen.find(k => k.userData.id === id);
+knop('label').userData.deco = true; knop('min').userData.font = knop('plus').userData.font = 200; knop('terug').userData.font = 100; knop('herstart').userData.font = knop('kies').userData.font = 80; knop('stoppen').userData.font = 80; knop('herstart').userData.subFont = knop('kies').userData.subFont = 54;
+function toonKnoppen(ids) { for (const k of knoppen) k.visible = ids.includes(k.userData.id); }
+let testKeuze = null;   // voor simulaties zonder headset
 let menuT = 0, selectBronnen = [];
 const _ray = new THREE.Raycaster();
 function toonMenu(p, q) {
@@ -1582,6 +1598,7 @@ function toonMenu(p, q) {
   Object.assign(kOpn.userData, { tekst: 'Nog een keer', sub: `etappe ${E.nr}`, uit: false });
   Object.assign(kVlg.userData, volgende ? { tekst: 'Volgende ▶', sub: `${volgende.van} – ${volgende.naar}`, uit: false } : { tekst: 'Volgende', sub: 'nog niet klaar', uit: true });
   Object.assign(kStop.userData, { tekst: 'Stoppen', sub: '', uit: false });
+  toonKnoppen(['opnieuw', 'volgende', 'stop']);
   knoppen.forEach(k => { k.userData.hover = false; knopTekenen(k); });
   menu.visible = true; menuT = 0;
 }
@@ -1592,9 +1609,10 @@ function updateMenu(handInfo, frame, ref, dt) {
   menu.updateMatrixWorld(true);
   const hover = new Set(); let gekozen = null;
   // 1. aantikken met je wijsvinger
+  const actief = knoppen.filter(k => k.visible && !k.userData.deco);
   for (const k of ['left', 'right']) {
     const tip = handInfo[k] && handInfo[k].tip; if (!tip) continue;
-    for (const kn of knoppen) {
+    for (const kn of actief) {
       const l = kn.worldToLocal(tip.clone()), u = kn.userData;
       if (Math.abs(l.x) < u.w / 2 + 0.01 && Math.abs(l.y) < u.h / 2 + 0.01 && l.z < 0.08 && l.z > -0.1) { hover.add(kn); if (l.z < 0.012) gekozen = gekozen || kn; }
     }
@@ -1604,13 +1622,108 @@ function updateMenu(handInfo, frame, ref, dt) {
     const rp = bron.targetRaySpace && frame.getPose(bron.targetRaySpace, ref); if (!rp) continue;
     const t = rp.transform.position, o = rp.transform.orientation;
     _ray.set(new THREE.Vector3(t.x, t.y, t.z), new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(o.x, o.y, o.z, o.w)));
-    const hit = _ray.intersectObjects(knoppen, false)[0];
+    const hit = _ray.intersectObjects(actief, false)[0];
     if (hit) { hover.add(hit.object); if (selectBronnen.includes(bron)) gekozen = gekozen || hit.object; }
   }
   selectBronnen = [];
-  for (const kn of knoppen) { const h = hover.has(kn) && !kn.userData.uit; if (h !== kn.userData.hover) { kn.userData.hover = h; knopTekenen(kn); } }
+  for (const kn of actief) { const h = hover.has(kn) && !kn.userData.uit; if (h !== kn.userData.hover) { kn.userData.hover = h; knopTekenen(kn); } }
+  if (testKeuze) { const t = testKeuze; testKeuze = null; return t; }
   if (menuT < 1 || !gekozen || gekozen.userData.uit) return null;   // eerst even rustig kijken
   return gekozen.userData.id;
+}
+
+// ---------- Pauzeknop op de snelheidsmeter: 1 s vasthouden (aantikken, of aanwijzen en knijpen) ----------
+const PK_R = 0.0375, PK_TIJD = 1.0;
+const pkCanvas = document.createElement('canvas'); pkCanvas.width = pkCanvas.height = 256;
+const pkTex = new THREE.CanvasTexture(pkCanvas); pkTex.colorSpace = THREE.SRGBColorSpace;
+const pauzeKnop = new THREE.Mesh(new THREE.PlaneGeometry(PK_R * 2.3, PK_R * 2.3), new THREE.MeshBasicMaterial({ map: pkTex, transparent: true, depthWrite: false }));
+pauzeKnop.position.set(0, 0.135 + PK_R * 0.8, 0.004); pauzeKnop.renderOrder = 10; meter.add(pauzeKnop);
+let pkHold = 0, pkGetekend = '', knijpVast = new Set();
+function tekenPauzeKnop(f, hover) {
+  const sleutel = Math.round(f * 40) + (hover ? 'h' : ''); if (sleutel === pkGetekend) return; pkGetekend = sleutel;
+  const c = pkCanvas.getContext('2d'), m = 128, r = 98;
+  c.clearRect(0, 0, 256, 256);
+  c.fillStyle = 'rgba(102,42,136,0.95)'; c.beginPath(); c.arc(m, m, r, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = hover || f > 0 ? '#F6F01D' : '#ffffff'; c.lineWidth = 9; c.stroke();
+  c.fillStyle = '#ffffff'; c.beginPath(); c.roundRect(m - 34, m - 50, 24, 78, 6); c.roundRect(m + 10, m - 50, 24, 78, 6); c.fill();   // ⏸
+  c.font = 'bold 30px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('menu', m, m + 58);
+  if (f > 0) { c.strokeStyle = '#F6F01D'; c.lineWidth = 20; c.lineCap = 'round'; c.beginPath(); c.arc(m, m, r + 14, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, f)); c.stroke(); }
+  pkTex.needsUpdate = true;
+}
+tekenPauzeKnop(0, false);
+const _pkRay = new THREE.Raycaster();
+// true zodra de knop lang genoeg is vastgehouden
+function updatePauzeKnop(handInfo, frame, ref, dt, magAan) {
+  pauzeKnop.visible = magAan;
+  if (!magAan) { pkHold = 0; tekenPauzeKnop(0, false); return false; }
+  pauzeKnop.updateMatrixWorld(true);
+  let raak = false, hover = false;
+  for (const k of ['left', 'right']) {
+    const tip = handInfo[k] && handInfo[k].tip; if (!tip) continue;
+    const l = pauzeKnop.worldToLocal(tip.clone());
+    if (Math.hypot(l.x, l.y) < PK_R + 0.015 && l.z < 0.05 && l.z > -0.08) { hover = true; if (l.z < 0.015) raak = true; }
+  }
+  if (frame) for (const bron of frame.session.inputSources) {
+    const rp = bron.targetRaySpace && frame.getPose(bron.targetRaySpace, ref); if (!rp) continue;
+    const t = rp.transform.position, o = rp.transform.orientation;
+    _pkRay.set(new THREE.Vector3(t.x, t.y, t.z), new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(o.x, o.y, o.z, o.w)));
+    const hit = _pkRay.intersectObject(pauzeKnop, false)[0];
+    if (hit && pauzeKnop.worldToLocal(hit.point.clone()).length() < PK_R + 0.01) { hover = true; if (knijpVast.has(bron)) raak = true; }
+  }
+  pkHold = raak ? pkHold + dt : Math.max(0, pkHold - dt * 2);
+  tekenPauzeKnop(pkHold / PK_TIJD, hover);
+  if (pkHold >= PK_TIJD) { pkHold = 0; tekenPauzeKnop(0, false); return true; }
+  return false;
+}
+let menuVan = null, kiesNr = 1, aftelVan = null, pauzeVraag = false;
+function toonPauzeMenu(p, q, scherm = 'pauze') {
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q); f.y = 0; if (f.lengthSq() < 1e-4) f.set(0, 0, -1); f.normalize();
+  if (!menu.visible) { menu.position.set(p.x + f.x * 0.48, p.y - 0.32, p.z + f.z * 0.48); menu.lookAt(p.x, p.y - 0.15, p.z); }
+  if (scherm === 'pauze') {
+    Object.assign(knop('hervat').userData, { tekst: '▶ Hervatten', sub: '', uit: false });
+    Object.assign(knop('herstart').userData, { tekst: 'Opnieuw', sub: `etappe ${E.nr}`, uit: false });
+    Object.assign(knop('kies').userData, { tekst: 'Andere', sub: 'etappe', uit: false });
+    Object.assign(knop('stoppen').userData, { tekst: 'Stoppen', sub: '', uit: false });
+    toonKnoppen(['hervat', 'herstart', 'kies', 'stoppen']);
+  } else {
+    const e = ETAPPES[kiesNr - 1];
+    Object.assign(knop('label').userData, { tekst: `Etappe ${kiesNr}`, sub: `${e.van} – ${e.naar}` });
+    Object.assign(knop('min').userData, { tekst: '◀', sub: '', uit: kiesNr <= 1 });
+    Object.assign(knop('plus').userData, { tekst: '▶', sub: '', uit: kiesNr >= ETAPPES.length });
+    Object.assign(knop('terug').userData, { tekst: 'Terug', sub: '', uit: false });
+    Object.assign(knop('startE').userData, { tekst: 'Start ▶', sub: '', uit: false });
+    toonKnoppen(['min', 'label', 'plus', 'terug', 'startE']);
+  }
+  knoppen.forEach(k => { if (k.visible) { k.userData.hover = false; knopTekenen(k); } });
+  menu.visible = true;
+}
+// de opdracht van het moment wordt afgebroken (telt niet mee) en komt na het aftellen opnieuw
+function annuleerOpdracht() {
+  if (opdr) {
+    if (opdr.klaar) {   // al beoordeeld: gewoon afronden
+      resultaten.push({ naam: opdr.naam, gelukt: opdr.gelukt, reactie: opdr.reactie !== undefined ? +opdr.reactie.toFixed(1) : null, ...(opdr.detail ? { detail: opdr.detail } : {}) });
+      opdrIndex++; toonResultaten();
+    } else gebeurtenis('opdracht-opnieuw', { id: opdr.id });
+    if (opdr.vObj) wereld.remove(opdr.vObj);
+  }
+  plaatsObject(null); if (vork) { wereld.remove(vork); vork = null; }
+  opdr = null; kaart.visible = false; kaartStaat = null; reikAfst = null; zetBalk(null); routeHerinner = null;
+  bochtK = 0; bochtD0 = 0; bochtS = 0; volgendeT = ritT + 1.5;
+}
+// etappe afbreken: in het meetbestand als 'afgebroken'; daarna opnieuw (nr) beginnen
+function breekRitAf(reden) {
+  if (menuVan === 'rit' || (menuVan === 'pauze' && pauzeVan === 'rit')) {
+    const n = resultaten.filter(r => r.gelukt).length;
+    gebeurtenis('afgebroken', { etappe: E.nr, reden, score: n, ritT: +ritT.toFixed(1) });
+    ritten.push({ etappe: E.nr, naam: `${E.van} – ${E.naar}`, afgebroken: true, score: n, van: OPDRACHTEN.length, slagen, afstand: Math.round(afstand), resultaten: [...resultaten], niveau: { ...niveau } });
+    toonResultaten();
+  }
+}
+function beginEtappe(nr) {
+  annuleerOpdracht(); opdr = null; resultaten = []; wisDorpen(); wisFeest(); kruisje.visible = false;
+  laadEtappe(nr); kiesEtappe.value = E.nr; warmupGedaan = true; v = 0;
+  if (!kal) { fase = 'meting'; stap = 0; meting = { d: 0, max: 0, kal: {} }; } else { fase = 'uitleg'; stap = 3; }
+  faseT = 0;
 }
 
 // ---------- Status ----------
@@ -1656,7 +1769,7 @@ function zetBase(p, q) {
   wereld.position.set(p.x, 0, p.z); wereld.rotation.y = Math.atan2(-vooruit.x, -vooruit.y); wereld.visible = true;
   base.wolkY = Math.max(p.y + 0.3, 1.95);
   bord.position.set(1.1, Math.max(p.y - 0.15, 1.1), -2.2); bord.rotation.y = -0.35; bord.userData.x0 = 1.1; bord.visible = false;   // (oude paaltje; vervangen door de zwevende meter)
-  meter.position.set(0.5, Math.max(0.65, p.y - 0.8), -0.72); wereld.updateMatrixWorld(true); meter.lookAt(wereld.localToWorld(new THREE.Vector3(0, p.y, 0)));
+  meter.position.set(0.45, Math.max(0.68, p.y - 0.76), -0.64); wereld.updateMatrixWorld(true); meter.lookAt(wereld.localToWorld(new THREE.Vector3(0, p.y, 0)));
   if (!bord.userData.paal) { bord.userData.paal = new THREE.Mesh(G.cil6, tm('#5a3a1e')); bord.add(bord.userData.paal); }
   bord.userData.paal.scale.set(0.025, bord.position.y - 0.08, 0.025); bord.userData.paal.position.set(0, -(bord.position.y + 0.08) / 2, -0.01);
   gebeurtenis('opgesteld', { y: +p.y.toFixed(3) });
@@ -1688,7 +1801,7 @@ function update(p, q, frame, ref, dt) {
 
   // veiligheid: zitten = pauze (niet tijdens het bukken onder een brug)
   const onderBrug = opdr && opdr.id === 'brug' && !opdr.klaar;
-  if (base && fase !== 'pauze' && fase !== 'opstellen' && fase !== 'einde' && !onderBrug) {
+  if (base && fase !== 'pauze' && fase !== 'opstellen' && fase !== 'einde' && fase !== 'menu' && fase !== 'aftellen' && !onderBrug) {
     zitT = daal > D.zitten ? zitT + dt : 0;
     if (zitT > 1.0) { pauzeVan = fase; fase = 'pauze'; staT = 0; zetWolk('Even rust. Sta op als je verder wilt.', '#43BFFD'); gebeurtenis('pauze'); }
   }
@@ -1702,6 +1815,13 @@ function update(p, q, frame, ref, dt) {
   const eigenRitme = Math.sin(tijd * Math.PI * 2 / 1.8) * 0.9;
   doelPose.lean = actief ? Math.max(-1, Math.min(1, lat / 0.08)) : 0;
 
+  // pauze en menu (knop op de meter, of automatisch als het Quest-menu opengaat)
+  const magPauze = !!base && ['uitleg', 'warmup', 'meting', 'rit', 'pauze'].includes(fase);
+  if ((updatePauzeKnop(handInfo, frame, ref, dt, magPauze) || pauzeVraag) && magPauze) {
+    menuVan = fase; fase = 'menu'; faseT = 0; menuT = 0; geluid.wolk(); gebeurtenis('pauze-menu', { van: menuVan });
+    zetWolk('Pauze', '#43BFFD'); zetBalk(null); toonPauzeMenu(p, q, 'pauze');
+  }
+  pauzeVraag = false;
   switch (fase) {
     case 'opstellen': {
       if (!anker || Math.hypot(p.x - anker.x, p.y - anker.y, p.z - anker.z) > D.opstelMarge) { anker = { x: p.x, y: p.y, z: p.z }; stilT = 0; } else stilT += dt;
@@ -2052,6 +2172,33 @@ function update(p, q, frame, ref, dt) {
       staT = daal < 0.2 ? staT + dt : 0;
       if (staT > 1.0) { fase = pauzeVan; gebeurtenis('hervat'); zetWolk('We gaan verder!'); }
       break;
+    case 'menu': {
+      const keuze = updateMenu(handInfo, frame, ref, dt);
+      if (!keuze) break;
+      geluid.wolk(); gebeurtenis('menu', { keuze });
+      if (keuze === 'hervat') {
+        menu.visible = false; aftelVan = menuVan; fase = 'aftellen'; faseT = 0;
+        if (aftelVan === 'rit') annuleerOpdracht();
+      } else if (keuze === 'herstart') { menu.visible = false; breekRitAf('opnieuw'); beginEtappe(E.nr); }
+      else if (keuze === 'kies') { kiesNr = Math.min(ETAPPES.length, E.nr + 1); toonPauzeMenu(p, q, 'kies'); menuT = 0.5; }
+      else if (keuze === 'min' || keuze === 'plus') { kiesNr = Math.max(1, Math.min(ETAPPES.length, kiesNr + (keuze === 'plus' ? 1 : -1))); toonPauzeMenu(p, q, 'kies'); menuT = 0.55; }
+      else if (keuze === 'terug') { toonPauzeMenu(p, q, 'pauze'); menuT = 0.5; }
+      else if (keuze === 'startE') { menu.visible = false; breekRitAf('andere etappe'); beginEtappe(kiesNr); }
+      else if (keuze === 'stoppen') { menu.visible = false; breekRitAf('gestopt'); const ses = renderer.xr.getSession(); if (ses) ses.end(); }
+      break;
+    }
+    case 'aftellen': {   // 3-2-1 en dan verder waar je was
+      const n = 3 - Math.floor(faseT);
+      zetWolk(n > 0 ? `${n}` : 'Daar gaan we!', '#F6F01D');
+      if (Math.floor(faseT) !== Math.floor(faseT - dt)) toon(n > 0 ? 660 : 990, 0.12);
+      if (faseT > 3.6) {
+        fase = aftelVan; faseT = 0; gebeurtenis('hervat', { van: 'menu' });
+        if (fase === 'warmup' && wu) Object.assign(wu, { n: 0, hold: 0, ok: false, okT: 0, uit: false });   // deze stap opnieuw
+        if (fase === 'meting' && meting) meting.max = 0;
+        if (fase === 'rit') zetWolk(null);
+      }
+      break;
+    }
     case 'einde':
       doelPose.juich = 1; doelPose.draai = faseT > 1 ? 1 : 0;
       {
@@ -2071,7 +2218,7 @@ function update(p, q, frame, ref, dt) {
   knijp = false;
 
   // snelheid en beweging van de wereld
-  const stilstaan = fase === 'pauze' || fase === 'opstellen';
+  const stilstaan = fase === 'pauze' || fase === 'opstellen' || fase === 'menu' || fase === 'aftellen';
   const inBocht = opdr && opdr.id === 'bocht' && opdr.nu && !opdr.klaar;   // in de bocht houd je je vaart
   if (!inBocht) v *= Math.exp(-dt / D.remTijd); if (stilstaan) v *= Math.exp(-dt * 3);
   if (fase === 'rit') afstand += v * dt;
@@ -2083,7 +2230,7 @@ function update(p, q, frame, ref, dt) {
   }
   wapperVlaggen(tijd); updateDecor(dt, v, tijd); updateSneeuw(dt, v, tijd); updateDorpen(dt);
   if (object && object.userData.publiek) for (const t of object.userData.publiek) zetToeschouwer(t, tijd, true);
-  if (vork) { vork.userData.dDiv -= Math.max(v, 1) * dt; if (vork.userData.dDiv < -(VORK_L + 2)) { wereld.remove(vork); vork = null; } }
+  if (vork && fase !== 'menu' && fase !== 'aftellen') { vork.userData.dDiv -= Math.max(v, 1) * dt; if (vork.userData.dDiv < -(VORK_L + 2)) { wereld.remove(vork); vork = null; } }
   if (object && object.isLineSegments) {   // windstrepen
     const arr = object.geometry.attributes.position.array;
     object.userData.p.forEach((s, i) => { s.z += (6 + v) * dt; if (s.z > 1) s.z = -12; arr.set([s.x, s.y, s.z, s.x, s.y, s.z - 0.5], i * 6); });
@@ -2152,6 +2299,7 @@ function voorbeeld(t) {
     else if (o === 'wak-rechts') plaatsObject(maakWak(1));
     else if (o === 'feest') { E = ETAPPES[10]; plaatsObject(maakFinish()); object.position.z = 0; herbouwPubliek(11); }
     else if (o === 'dorp') { const b = maakDorpsbord('Dearsumerhûske'); b.position.set(2.05, 0, -4); }
+    else if (o === 'pauze' || o === 'kies') { kiesNr = 7; toonPauzeMenu({ x: 0, y: 1.67, z: 0 }, new THREE.Quaternion(), o); }
     else if (o === 'kruisje') { kruisje.visible = true; kruisje.position.set(0, 1.5, -0.6); kruisje.scale.setScalar(1); }
     else if (o === 'bocht' || o === 'bocht-rechts') { const r = o === 'bocht' ? -1 : 1; plaatsObject(maakBochtBorden(r)); bochtK = r * D.bochtK; bochtD0 = 3; }
     else if (o === 'stempel' || o === 'stempel-links') { plaatsObject(maakKraam(o === 'stempel' ? 1 : -1, o === 'stempel' ? 0.95 : 1.05, o === 'stempel' ? 'Sneek' : 'IJlst')); zetKaart(o === 'stempel' ? 'Sneek' : 'IJlst', true); }
@@ -2184,6 +2332,7 @@ function voorbeeld(t) {
   if (balk.visible) { balk.position.copy(wolk.position); balk.position.y -= 0.27; balk.quaternion.copy(wolk.quaternion); }
   tekenBord('120 m', `opdracht 1/${OPDRACHTEN.length} · 9 km/u`);
   if (!vbT || Math.floor(ts) !== Math.floor(ts - dt)) { tekenVoortgang(0.42, 128); tekenMeter(14.6, 412, 3, 8, 3); }
+  if (VB.has('pk')) tekenPauzeKnop(+VB.get('pk'), true);
   if (o === 'splits' && VB.has('wijs')) { if (!wijsVlak[0].visible) plaatsWijsVlakken({ x: 0, y: 1.67, z: 0 }); tekenWijsVlak(wijsVlak[0], 'Dokkum', 0, 0.6, ''); tekenWijsVlak(wijsVlak[1], 'Sneek', (ts % 1.2) / 1.2, 0.6, 'gekozen'); }
   if (o === 'feest' && !feest) feest = maakFeest(11); if (feest) updateFeest(ts);
 }
@@ -2255,8 +2404,11 @@ startKnop.addEventListener('click', async () => {
     if (!audio) audio = new AudioContext();
     const sessie = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] });
     sessie.addEventListener('select', (e) => { knijp = true; selectBronnen.push(e.inputSource); });
+    sessie.addEventListener('selectstart', (e) => knijpVast.add(e.inputSource));
+    sessie.addEventListener('selectend', (e) => knijpVast.delete(e.inputSource));
+    sessie.addEventListener('visibilitychange', () => { if (sessie.visibilityState !== 'visible') pauzeVraag = true; });
     sessie.addEventListener('end', () => {
-      vorigeT = null; wereld.visible = false; plaatsObject(null); zetWolk(null); kaart.visible = false; for (const k in handVis) handVis[k].g.visible = false;
+      vorigeT = null; knijpVast.clear(); wereld.visible = false; plaatsObject(null); zetWolk(null); kaart.visible = false; for (const k in handVis) handVis[k].g.visible = false;
       lijf.visible = lijfSchaduw.visible = kruisje.visible = menu.visible = false;
       if (ijsGeluid) ijsGeluid.gain.value = 0;
       startKnop.textContent = 'Opnieuw starten'; downloadKnop.hidden = log.length === 0;
@@ -2275,7 +2427,7 @@ startKnop.addEventListener('click', async () => {
     status.textContent = '';
   } catch (e) { status.textContent = 'Starten mislukt: ' + e.message; }
 });
-window.ixbalance = { get fase() { return fase; }, get v() { return v; }, get resultaten() { return resultaten; }, get opdr() { return opdr; }, get object() { return object; }, get ritT() { return ritT; }, get wolk() { return wolkTekst; }, get kaartStaat() { return kaartStaat; }, kaart, get gebeurtenissen() { return gebeurtenissen; }, D, get OPDRACHTEN() { return OPDRACHTEN; }, get E() { return E; }, get niveau() { return niveau; }, get kal() { return kal; }, laadEtappe, menu, knoppen, _select: (b) => selectBronnen.push(b), wereld, _update: update, THREE };   // _update: voor testen zonder headset
+window.ixbalance = { get fase() { return fase; }, get v() { return v; }, get resultaten() { return resultaten; }, get opdr() { return opdr; }, get object() { return object; }, get ritT() { return ritT; }, get wolk() { return wolkTekst; }, get kaartStaat() { return kaartStaat; }, kaart, get gebeurtenissen() { return gebeurtenissen; }, D, get OPDRACHTEN() { return OPDRACHTEN; }, get E() { return E; }, get niveau() { return niveau; }, get kal() { return kal; }, laadEtappe, menu, knoppen, _select: (b) => selectBronnen.push(b), _pauze: () => { pauzeVraag = true; }, _kies: (id) => { testKeuze = id; }, get menuVan() { return menuVan; }, get kiesNr() { return kiesNr; }, wereld, _update: update, THREE };   // _update: voor testen zonder headset
 </script>
 </body>
 </html>
