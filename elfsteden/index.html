@@ -61,12 +61,12 @@
   <div id="status"></div>
   <div id="resultaten"></div>
   <button class="klein" id="download" hidden>Meetbestand downloaden (JSON)</button>
-  <div id="versie">versie 1.1</div>
+  <div id="versie">versie 1.1.1</div>
 </div>
 
 <script type="module">
 import * as THREE from 'three';
-const VERSIE = '1.1';
+const VERSIE = '1.1.1';
 
 // ---------- Instellingen ----------
 const D = {
@@ -1938,7 +1938,7 @@ function update(p, q, frame, ref, dt) {
         // het maatje doet het voor op het moment dat het object bij hém is
         if (opdr.id === 'wak') doelPose.zij = (zObj > -4.2 && zObj < -1.2) ? opdr.kant * 0.35 : 0;
         if (opdr.id === 'publiek' && zObj > -4.2 && zObj < -1.6) doelPose.reik = opdr.kant;
-        if (opdr.id === 'haas' && !opdr.klaar) doelPose.lean = eigenRitme;
+        if (opdr.id === 'haas' && !opdr.klaar && !actief) doelPose.lean = eigenRitme;   // maatje schaatst in jouw tempo; alleen als je stilstaat doet hij het voor
         if (opdr.id === 'brug') { const hb = opdr.lengte / 2; doelPose.buk = (zObj > -3.2 - hb && zObj < -2.1 + hb) ? 1 : 0; }
         if (opdr.id === 'wind' && !opdr.klaar) doelPose.rug = 1;
         if (opdr.id === 'splits') doelPose.zij = -0.5;   // maatje schuift opzij zodat de wegwijzer goed te zien is
