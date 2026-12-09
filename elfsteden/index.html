@@ -2245,7 +2245,7 @@ function update(p, q, frame, ref, dt) {
   updateLijf(p, q, { left: handInfo.left && handInfo.left.pols, right: handInfo.right && handInfo.right.pols }, lat, dt);
   // het Elfstedenkruisje zweeft voor je bij de finish
   const beloning = E.nr === 11 ? kruisje : kaart, toonBeloning = fase === 'einde' && faseT > 1.2;
-  if (fase !== 'einde') { menu.visible = false; if (feest) wisFeest(); } else updateFeest(tijd);
+  if (fase !== 'einde') { if (fase !== 'menu') menu.visible = false; if (feest) wisFeest(); } else updateFeest(tijd);
   if (!(opdr && opdr.id === 'splits' && opdr.nu)) for (const m of wijsVlak) m.visible = false;
   kruisje.visible = toonBeloning && E.nr === 11;
   if (toonBeloning) {
